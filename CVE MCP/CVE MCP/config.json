@@ -1,0 +1,12 @@
+{
+  "sync_ttl_seconds": 21600,
+  "sync_github_on_call": true,
+  "max_years_per_sync": 3,
+  "nvd_api_key_env": "NVD_API_KEY",
+  "sources": {
+    "cveproject": "https://github.com/CVEProject/cvelistV5.git",
+    "trickest": "https://github.com/trickest/cve.git",
+    "nomi_sec": "https://github.com/nomi-sec/PoC-in-GitHub.git",
+    "vulnrichment": "https://github.com/cisagov/vulnrichment.git"
+  }
+}

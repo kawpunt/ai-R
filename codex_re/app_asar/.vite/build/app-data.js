@@ -1,0 +1,2 @@
+(()=>{"use strict";let e,s=(e=crypto.randomUUID(),{connect(s){s.addEventListener("message",({data:t})=>{"ping"===t&&s.postMessage(e)}),s.start(),s.postMessage("connected")}});process.parentPort.on("message",({ports:[e]})=>{s.connect({addEventListener:(s,t)=>e.on(s,t),postMessage:s=>e.postMessage(s),start:()=>e.start()})}),module.exports={}})();
+//# sourceMappingURL=app-data.js.map

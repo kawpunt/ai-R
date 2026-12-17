@@ -1,0 +1,2 @@
+# Private end-of-session summary (operator)
+# UTC | phase | hosts touched | creds | open paths | tomorrow top 3

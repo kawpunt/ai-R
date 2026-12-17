@@ -1,0 +1,23 @@
+# Engagement Scope (fill before running any tool)
+
+Program / Client:
+Program URL / ROE:
+Engagement Type: bounty | pentest | lab
+
+## In Scope
+- Domains / Wildcards:
+- IPs / CIDRs:
+- Mobile / APIs:
+
+## Out of Scope
+-
+
+## Forbidden / Constraints
+- Rate limit (req/sec): 10
+- Custom header required (e.g., X-Bug-Bounty):
+- Forbidden tests: DoS, social engineering, automated brute-force
+
+## Test Accounts (for Access Control Matrix)
+- User A (role/email):
+- User B (role/email):
+- Admin / Org B (if provided):

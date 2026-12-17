@@ -1,0 +1,11 @@
+FILE: persist/payloads/
+PLATFORM:
+TYPE: staged | stageless | shellcode | dropper | webshell
+LHOST:
+LPORT:
+Handler: exploit/multi/handler + payload=
+SHA256:
+Built (UTC):
+Delivery vector:
+Callback tested: Y/N
+Removal (_CLEANUP_done):

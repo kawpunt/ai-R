@@ -1,0 +1,13 @@
+# Large archives & local databases (exceed GitHub 100 MB limit)
+*.rar
+CVE MCP/CVE MCP/data/*.sqlite3
+CVE MCP/CVE MCP/data/*.sqlite3-shm
+CVE MCP/CVE MCP/data/*.sqlite3-wal
+
+# Nested git mirror repos (~5 GB)
+CVE MCP/CVE MCP/mirrors/
+
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo

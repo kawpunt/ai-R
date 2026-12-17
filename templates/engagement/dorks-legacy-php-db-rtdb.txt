@@ -1,0 +1,50 @@
+# Legacy PHP, SQL leaks, DB admin UIs, RTDB/OT web — §28 REDTEAM.md
+# Optional: prefix every line with site:YOURPROGRAM.com
+# Discovery only — authorize in scope.txt before testing
+
+# --- Old PHP / LFI-SQLi classic params ---
+inurl:index.php?id=
+inurl:page.php?id=
+inurl:news.php?id=
+inurl:product.php?cat=
+inurl:view.php?id=
+inurl:gallery.php?id=
+ext:php intext:"mysql_connect"
+ext:php intext:"mysqli_connect"
+ext:php intext:"PHP Version 5."
+inurl:phpinfo.php
+ext:php inurl:admin
+ext:php ext:bak
+ext:php ext:old
+intext:"Fatal error" "require()" ext:php
+intext:"Warning" "include(" ext:php
+inurl:upload.php ext:php
+
+# --- SQL dumps & config ---
+ext:sql intext:"INSERT INTO"
+ext:sql intext:"CREATE TABLE"
+ext:sql mysqldump
+ext:env DB_HOST
+ext:env DATABASE_URL
+ext:env MYSQL_PASSWORD
+ext:ini mysql
+intext:"connection string" mysql
+
+# --- Database web UIs ---
+inurl:phpmyadmin
+intitle:"phpMyAdmin"
+inurl:adminer.php
+intitle:"Adminer"
+inurl:pma/
+inurl:pgadmin
+intitle:"pgAdmin"
+
+# --- RTDB / historian / OT-related web (high sensitivity — check ROE) ---
+intext:"RTDB"
+intitle:"Wonderware"
+intext:"ArchestrA"
+intext:"OSIsoft"
+intitle:"PI Vision"
+intitle:"Ignition" intext:"Gateway"
+intitle:"WebAccess" Advantech
+intext:"Historian" intext:"Wonderware"

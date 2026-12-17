@@ -1,0 +1,22 @@
+# Target-Scoped Modern Dorks (replace TARGET.com before running)
+# Discovery only — confirm every host against scope.txt before active testing
+
+# --- Exposed API docs & schemas ---
+site:TARGET.com inurl:swagger OR inurl:api-docs OR inurl:openapi.json
+site:TARGET.com inurl:graphql OR inurl:graphiql
+site:TARGET.com inurl:/v1/ OR inurl:/v2/ OR inurl:/api/
+
+# --- Non-prod, staging, admin, auth portals ---
+site:TARGET.com inurl:admin OR inurl:portal OR inurl:dashboard OR inurl:console
+site:TARGET.com inurl:staging OR inurl:dev OR inurl:uat OR inurl:qa OR inurl:internal
+site:TARGET.com inurl:sso OR inurl:oauth OR inurl:callback OR inurl:redirect_uri
+
+# --- Configs, backups, logs, source leaks ---
+site:TARGET.com ext:env OR ext:log OR ext:bak OR ext:old OR ext:sql OR ext:yaml OR ext:yml
+site:TARGET.com inurl:.git/config OR inurl:.env OR inurl:phpinfo
+site:TARGET.com "Index of /" -github
+
+# --- Cloud storage & third-party leaks ---
+"TARGET.com" site:s3.amazonaws.com OR site:storage.googleapis.com OR site:blob.core.windows.net
+"TARGET.com" site:github.com OR site:gitlab.com ("api_key" OR "secret" OR "token" OR "password" OR "INTERNAL")
+"TARGET.com" site:trello.com OR site:postman.com OR site:atlassian.net
