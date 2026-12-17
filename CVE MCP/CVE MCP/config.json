@@ -1,8 +1,11 @@
 {
-  "sync_ttl_seconds": 21600,
-  "sync_github_on_call": true,
+  "sync_ttl_seconds": 86400,
+  "sync_github_on_call": false,
+  "auto_seed_on_start": true,
+  "store_raw_json": false,
   "max_years_per_sync": 3,
   "nvd_api_key_env": "NVD_API_KEY",
+  "github_seed_url": "https://raw.githubusercontent.com/kawpunt/ai-R/main/CVE%20MCP/CVE%20MCP/seed/cve_high_signal.jsonl.gz",
   "sources": {
     "cveproject": "https://github.com/CVEProject/cvelistV5.git",
     "trickest": "https://github.com/trickest/cve.git",

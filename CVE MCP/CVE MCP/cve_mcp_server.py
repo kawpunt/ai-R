@@ -6,6 +6,7 @@ updates the local mirrors/API cache when the configured TTL has elapsed.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
@@ -23,16 +24,21 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 MIRRORS = ROOT / "mirrors"
+SEED = ROOT / "seed"
 DB_PATH = DATA / "cve_intelligence.sqlite3"
 CONFIG_PATH = ROOT / "config.json"
-DEFAULT_TTL = 21600
+DEFAULT_TTL = 86400
 REPO_SOURCES = {"cveproject", "pocs", "vulnrichment"}
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
 
 DEFAULT_CONFIG = {
     "sync_ttl_seconds": DEFAULT_TTL,
-    "max_years_per_sync": 0,
+    "sync_github_on_call": False,
+    "auto_seed_on_start": True,
+    "store_raw_json": False,
+    "max_years_per_sync": 3,
     "nvd_api_key_env": "NVD_API_KEY",
+    "github_seed_url": "https://raw.githubusercontent.com/kawpunt/ai-R/main/CVE%20MCP/CVE%20MCP/seed/cve_high_signal.jsonl.gz",
     "sources": {
         "cveproject": "https://github.com/CVEProject/cvelistV5.git",
         "trickest": "https://github.com/trickest/cve.git",
@@ -321,7 +327,7 @@ def merge_record(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
     return base
 
 
-def upsert(conn: sqlite3.Connection, rec: dict[str, Any], *, poc: list[str] | None = None, exploited: bool | None = None, vulnrichment: Any = None) -> None:
+def upsert(conn: sqlite3.Connection, rec: dict[str, Any], *, poc: list[str] | None = None, exploited: bool | None = None, vulnrichment: Any = None, store_raw: bool = False) -> None:
     cve_id = rec.get("cve_id")
     if not cve_id: return
     old = conn.execute("SELECT * FROM cves WHERE cve_id=?", (cve_id,)).fetchone()
@@ -331,7 +337,11 @@ def upsert(conn: sqlite3.Connection, rec: dict[str, Any], *, poc: list[str] | No
         merged["public_poc"] = 1
         merged["poc_sources"] = unique(json.loads(merged.get("poc_sources") or "[]") + poc)
     if exploited is not None: merged["exploited_in_wild"] = int(exploited)
-    if vulnrichment is not None: merged["vulnrichment_json"] = vulnrichment
+    if vulnrichment is not None and store_raw: merged["vulnrichment_json"] = vulnrichment
+    if not store_raw:
+        for raw_col in ("vulnrichment_json", "nvd_json", "cveproject_json"):
+            merged.pop(raw_col, None)
+            merged.pop(raw_col.replace("_json", ""), None)
     merged.setdefault("public_poc", 0); merged.setdefault("exploited_in_wild", 0)
     merged["last_seen"] = now_iso()
     fields = ["cve_id","title","description","published","updated","state","assigner","cvss","severity","cvss_version","cvss_vector","cwes","products","vendors","affected_versions","references_json","cpe_names","exploited_in_wild","public_poc","poc_sources","vulnrichment_json","nvd_json","cveproject_json","kev_json","last_seen","source_updated"]
@@ -469,8 +479,72 @@ def sync_kev(conn: sqlite3.Connection) -> int:
     return count
 
 
+def bootstrap_seed(conn: sqlite3.Connection, cfg: dict[str, Any]) -> int:
+    if not cfg.get("auto_seed_on_start", True):
+        return 0
+    if conn.execute("SELECT COUNT(*) FROM cves").fetchone()[0] > 0:
+        return 0
+    SEED.mkdir(parents=True, exist_ok=True)
+    seed_files = sorted(SEED.glob("*.jsonl.gz"))
+    if not seed_files and cfg.get("github_seed_url"):
+        url = text_value(cfg["github_seed_url"])
+        dest = SEED / "cve_high_signal.jsonl.gz"
+        try:
+            log(f"downloading seed from {url}")
+            req = urllib.request.Request(url, headers={"User-Agent": "cve-intelligence-mcp/1.0"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                dest.write_bytes(resp.read())
+            seed_files = [dest]
+        except Exception as exc:
+            log(f"seed download failed: {exc}")
+            return 0
+    if not seed_files:
+        return 0
+    cols = (
+        "cve_id", "title", "description", "published", "updated", "state", "assigner",
+        "cvss", "severity", "cvss_version", "cvss_vector", "cwes", "products",
+        "vendors", "affected_versions", "references_json", "cpe_names",
+        "exploited_in_wild", "public_poc", "poc_sources", "last_seen", "source_updated",
+    )
+    sql = f"INSERT OR IGNORE INTO cves ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})"
+    count = 0
+    batch: list[tuple[Any, ...]] = []
+    for path in seed_files:
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                batch.append(tuple(obj.get(c) for c in cols))
+                if len(batch) >= 2000:
+                    conn.executemany(sql, batch)
+                    count += len(batch)
+                    batch.clear()
+    if batch:
+        conn.executemany(sql, batch)
+        count += len(batch)
+    conn.execute(
+        "INSERT OR REPLACE INTO sync_state(source,last_sync,status,detail) VALUES(?,?,?,?)",
+        ("seed", time.time(), "ok", f"seeded {count} records"),
+    )
+    conn.commit()
+    log(f"seeded {count} records from {len(seed_files)} file(s)")
+    return count
+
+
 def sync_sources(force: bool = False) -> dict[str, Any]:
     cfg = load_config(); conn = db(); started = time.time(); summary: dict[str, Any] = {}
+    seeded = bootstrap_seed(conn, cfg)
+    if seeded:
+        summary["seed"] = seeded
+    if not force and not cfg.get("sync_github_on_call", False):
+        conn.close()
+        summary["elapsed_seconds"] = round(time.time() - started, 2)
+        return summary
     ttl = int(cfg.get("sync_ttl_seconds", DEFAULT_TTL))
     def due(name: str) -> bool:
         row = conn.execute("SELECT last_sync FROM sync_state WHERE source=?", (name,)).fetchone()
@@ -576,16 +650,20 @@ def sync_nvd(conn: sqlite3.Connection, cfg: dict[str, Any]) -> int:
     return count
 
 
-def row_json(row: sqlite3.Row) -> dict[str, Any]:
+def row_json(row: sqlite3.Row, include_raw: bool = True) -> dict[str, Any]:
     out = dict(row)
     for field in ("cwes","products","vendors","affected_versions","cpe_names","references_json","poc_sources"):
         try: out[field.replace("_json", "")] = json.loads(out[field] or "[]")
         except Exception: pass
         out.pop(field, None)
     for field in ("vulnrichment_json","nvd_json","cveproject_json","kev_json"):
-        if out.get(field):
+        if not include_raw:
+            out.pop(field, None)
+        elif out.get(field):
             try: out[field] = json.loads(out[field])
             except Exception: pass
+        else:
+            out.pop(field, None)
     return out
 
 
@@ -615,7 +693,7 @@ def search_cves(args: dict[str, Any]) -> dict[str, Any]:
     limit = max(1, min(int(args.get("limit", 25)), 200))
     rows = conn.execute(f"SELECT * FROM cves WHERE {' AND '.join(where)} ORDER BY exploited_in_wild DESC, public_poc DESC, cvss DESC NULLS LAST, published DESC LIMIT ?", params + [limit]).fetchall()
     total = conn.execute(f"SELECT COUNT(*) FROM cves WHERE {' AND '.join(where)}", params).fetchone()[0]
-    conn.close(); return {"total": total, "count": len(rows), "results": [row_json(row) for row in rows]}
+    conn.close(); return {"total": total, "count": len(rows), "results": [row_json(row, include_raw=False) for row in rows]}
 
 
 def get_cve(cve_id: str) -> dict[str, Any] | None:
